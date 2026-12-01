@@ -5,20 +5,18 @@
 //
 // ?seed=N fixes the duel pattern. ?shot=start|play|end (with &seed=N) stages that scene
 // instead of running the loop, paints it twice and sets window.__shotReady for a screenshot.
-import { BEST_KEY, CHAMPIONS, GALLERY_KEY, STEP } from './config.js';
+import { BEST_KEY, CHAMPIONS, GALLERY_KEY, INTRO_LINES, STEP } from './config.js';
 import { createRandom } from './random.js';
 import { createAudio } from './audio.js';
-import { EVENT_BOON, EVENT_BREAK, EVENT_CRIT, EVENT_GUARD, EVENT_HIT, EVENT_LOSE, EVENT_PROVOKE, EVENT_SPECIAL, EVENT_WIN, createWorld } from './world.js';
+import { EVENT_CRIT, EVENT_GUARD, EVENT_HIT, EVENT_LOSE, EVENT_PROVOKE, EVENT_SPECIAL, EVENT_WIN, availableItems, createWorld } from './world.js';
 import { ACTION_CONFIRM, ACTION_GALLERY, ACTION_HOWTO, ACTION_MUTE, ACTION_PAUSE, createInput } from './input.js';
-import { createRenderer, SCREEN_DIALOGUE, SCREEN_GALLERY, SCREEN_HOWTO, SCREEN_OVER, SCREEN_PAUSED, SCREEN_PLAY, SCREEN_RESULTS, SCREEN_SUBMISSION, SCREEN_TITLE, SCREEN_VS, SCREEN_WIN } from './render.js';
+import { createRenderer, SCREEN_DIALOGUE, SCREEN_GALLERY, SCREEN_HOWTO, SCREEN_INTRO, SCREEN_OVER, SCREEN_PAUSED, SCREEN_PLAY, SCREEN_RESULTS, SCREEN_SUBMISSION, SCREEN_TITLE, SCREEN_VS, SCREEN_WIN } from './render.js';
 import { stageShot } from './shots.js';
 
 /** The longest frame the loop catches up on; a longer stall (a hidden tab) is dropped, not replayed. */
 const MAX_FRAME = 0.25;
 /** How long the victory / submission beat plays before the screen changes. */
 const AFTERMATH_SECONDS = 1.4;
-/** How long the VS splash holds before the duel starts on its own. */
-const VS_SECONDS = 3.2;
 
 const params = new URLSearchParams(window.location.search);
 const shot = params.get('shot');
@@ -69,7 +67,7 @@ function runShot(name) {
   const scene = stageShot(name, world);
   let painted = 0;
   function paint() {
-    renderer.draw({ screen: scene.screen, state: world.state, best: scene.best, time: 1.2, dialogue: null, pointer: { x: -1, y: -1 } });
+    renderer.draw({ screen: scene.screen, state: world.state, best: scene.best, time: 0.4, dialogue: scene.dialogue || null, introIndex: scene.introIndex || 0, vsChamp: scene.vsChamp || null, pointer: { x: -1, y: -1 } });
     painted += 1;
     if (painted < 2) requestAnimationFrame(paint);
     else window.__shotReady = true;
@@ -85,7 +83,7 @@ function runGame() {
   let last = performance.now();
   let time = 0;
   let dialogueIndex = 0;
-  let vsSince = 0;
+  let introIndex = 0;
   let muted = false;
 
   // The gallery outlives a run: restore it after every reset.
@@ -107,8 +105,6 @@ function runGame() {
     if (events & EVENT_GUARD) audio.sfx.guard();
     if (events & EVENT_SPECIAL) audio.sfx.special();
     if (events & EVENT_PROVOKE) audio.sfx.provoke();
-    if (events & EVENT_BREAK) audio.sfx.guard();
-    if (events & EVENT_BOON) audio.sfx.fanfare();
     if (events & EVENT_WIN) {
       audio.sfx.fanfare();
       for (let i = 0; i < CHAMPIONS.length; i += 1) savedGallery[i] = world.state.gallery[i];
@@ -130,25 +126,25 @@ function runGame() {
   function startRun() {
     resetRun();
     world.startBattle(0);
-    enterDialogue();
-    announce('The ladder awaits. Six queens, one challenger.');
+    introIndex = 0;
+    screen = SCREEN_INTRO;
+    announce('The golden invitation. The ladder awaits. Eight queens, one challenger.');
+  }
+
+  function advanceIntro() {
+    introIndex += 1;
+    if (introIndex >= INTRO_LINES.length) {
+      enterDialogue();
+    }
   }
 
   function advanceDialogue() {
     const champ = CHAMPIONS[world.state.rung];
     dialogueIndex += 1;
     if (dialogueIndex >= champ.intro.length) {
-      // The taunts end on the VS splash — her portrait, her epithet, her threat.
       screen = SCREEN_VS;
-      vsSince = time;
-      announce(`Versus ${champ.name}, ${champ.title}.`);
+      announce(`Versus ${champ.name}.`);
     }
-  }
-
-  function enterBattle() {
-    const champ = CHAMPIONS[world.state.rung];
-    screen = SCREEN_PLAY;
-    announce(`Duel with ${champ.name}. Pick a command.`);
   }
 
   function afterDuel() {
@@ -194,6 +190,13 @@ function runGame() {
       }
       return;
     }
+    if (screen === SCREEN_INTRO) {
+      if (actions & ACTION_CONFIRM) {
+        audio.sfx.click();
+        advanceIntro();
+      }
+      return;
+    }
     if (screen === SCREEN_DIALOGUE) {
       if (actions & ACTION_CONFIRM) {
         audio.sfx.click();
@@ -204,34 +207,34 @@ function runGame() {
     if (screen === SCREEN_VS) {
       if (actions & ACTION_CONFIRM) {
         audio.sfx.click();
-        enterBattle();
+        screen = SCREEN_PLAY;
+        announce(`Duel with ${CHAMPIONS[world.state.rung].name}. Pick a command.`);
       }
       return;
     }
     if (screen === SCREEN_PLAY) {
       const battle = world.state.battle;
       if (!battle) return;
-      // The item menu swallows its own keys: 1/2/3 use, 4 or ESC backs out.
+      // The item menu: P / ESC closes it, clicks pick an item, 5 toggles it.
       if (battle.itemMenu) {
         if (actions & ACTION_PAUSE) {
-          world.toggleItemMenu(false);
+          world.closeItemMenu();
           return;
         }
-        if (command === 'strike') world.useItem(0);
-        else if (command === 'special') world.useItem(1);
-        else if (command === 'guard') world.useItem(2);
-        else if (command === 'provoke' || command === 'item') world.toggleItemMenu(false);
+        if (command === 'items') {
+          world.closeItemMenu();
+          return;
+        }
         if (click) {
           const logical = renderer.toLogical(click.x, click.y);
-          let hit = false;
+          const items = availableItems(world.state);
           for (const r of renderer.itemRects()) {
             if (logical.x >= r.x && logical.x <= r.x + r.w && logical.y >= r.y && logical.y <= r.y + r.h) {
-              world.useItem(r.index);
-              hit = true;
+              const item = items[r.index];
+              if (item && !item.disabled) handleEvents(world.useItem(item.id));
               break;
             }
           }
-          if (!hit) world.toggleItemMenu(false);
         }
         return;
       }
@@ -246,13 +249,10 @@ function runGame() {
       }
       if (battle.phase === 'qte') {
         if (actions & ACTION_CONFIRM) handleEvents(world.lockQte());
+        else if (command === 'items') battle.itemMenu = true;
         return;
       }
       if (battle.phase === 'choose') {
-        if (command === 'item') {
-          world.toggleItemMenu(true);
-          return;
-        }
         if (command) {
           handleEvents(world.chooseCommand(command));
           return;
@@ -261,8 +261,7 @@ function runGame() {
           const logical = renderer.toLogical(click.x, click.y);
           for (const r of renderer.commandRects()) {
             if (logical.x >= r.x && logical.x <= r.x + r.w && logical.y >= r.y && logical.y <= r.y + r.h) {
-              if (r.id === 'item') world.toggleItemMenu(true);
-              else handleEvents(world.chooseCommand(r.id));
+              handleEvents(world.chooseCommand(r.id));
               break;
             }
           }
@@ -328,7 +327,6 @@ function runGame() {
     accumulator += dt;
     time += dt;
     handleActions();
-    if (screen === SCREEN_VS && time - vsSince >= VS_SECONDS) enterBattle();
     if (screen === SCREEN_PLAY) {
       while (accumulator >= STEP && screen === SCREEN_PLAY) {
         step();
@@ -352,6 +350,8 @@ function runGame() {
       best,
       time,
       dialogue,
+      introIndex,
+      vsChamp: screen === SCREEN_VS ? CHAMPIONS[world.state.rung] : null,
       pointer: logicalPointer,
     });
   }
@@ -368,7 +368,7 @@ function runGame() {
   // Read-only state dump for automated checks (screenshots, smoke tests).
   window.__dqState = () => {
     const b = world.state.battle;
-    return `${screen}|rung:${world.state.rung}|credits:${world.state.credits}|score:${world.state.score}|phase:${b ? b.phase : '-'}|result:${b ? b.result : '-'}|hp:${b ? b.playerHp : '-'}|ehp:${b ? b.enemyHp : '-'}|stag:${b ? b.enemyStagger : '-'}|crowd:${world.state.crowd}|decree:${b ? (b.decreeNext ? b.decreeNext.id : '-') : '-'}|p2:${b ? b.phase2 : '-'}|items:${world.state.items.drink},${world.state.items.smoke},${world.state.items.rose}`;
+    return `${screen}|rung:${world.state.rung}|credits:${world.state.credits}|score:${world.state.score}|phase:${b ? b.phase : '-'}|result:${b ? b.result : '-'}|hp:${b ? b.playerHp : '-'}|ehp:${b ? b.enemyHp : '-'}|pstag:${b ? b.playerStagger : '-'}|estag:${b ? b.enemyStagger : '-'}|crowd:${b ? b.crowd : '-'}|decree:${b && b.decree ? b.decree.id : '-'}|qte:${b && b.qte ? b.qte.kind : '-'}|trick:${b ? b.trickFired : '-'}|phase2:${b ? b.phase2 : '-'}|pouch:${3 - world.state.pouchUsed}|items:${3 - world.state.itemsUsedRun}|rank:${b && b.rank ? b.rank : '-'}`;
   };
   requestAnimationFrame(frame);
 }

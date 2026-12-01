@@ -15,7 +15,7 @@ const COMMAND_KEYS = new Map([
   ['Digit2', 'special'],
   ['Digit3', 'guard'],
   ['Digit4', 'provoke'],
-  ['Digit5', 'item'],
+  ['Digit5', 'items'],
 ]);
 
 export function createInput(canvas) {
