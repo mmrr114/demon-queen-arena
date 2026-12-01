@@ -34,8 +34,9 @@ export function stageShot(name, world) {
   }
 
   if (name === 'play') {
-    // Win the first rung with perfect-timed strikes, then open the second duel and leave it
-    // mid-fight with the timing bar up: the frame shows the battle, the HUD and the mechanic.
+    // Win the first rung with perfect-timed strikes, then open the second duel, trade a
+    // couple of turns (her stagger gauge is filling, the crowd is warming up), and freeze
+    // the frame on Ren's special-move cut-in: banner, gilded portrait and all.
     world.startBattle(0);
     let turns = 0;
     while (!world.state.battle.result && turns < 40) {
@@ -46,10 +47,11 @@ export function stageShot(name, world) {
     world.startBattle(1);
     playTurn(world, 'strike', 0);
     playTurn(world, 'guard', 0);
-    playTurn(world, 'strike', 0);
     world.chooseCommand('special');
-    // Let the timing bar sweep to the middle of the gold zone, then freeze it there.
-    for (let index = 0; index < 27; index += 1) world.step(STEP);
+    if (world.state.battle.phase === 'timing') world.lockTiming(0);
+    // Advance into the cut-in until the banner has slid fully in, then freeze it there.
+    for (let index = 0; index < 20; index += 1) world.step(STEP);
+    world.state.battle.shake = 0;
     return { screen: SCREEN_PLAY, best: world.state.score };
   }
 

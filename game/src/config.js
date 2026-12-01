@@ -42,6 +42,20 @@ export const SCORE = {
   perAccuracy: 5,
 };
 
+/**
+ * Arcade rank bands for the final results screen. The rank judges the run's score, with
+ * each credit spent and each turn past the free allowance held against the challenger.
+ */
+export const RANK = {
+  sScore: 9000,
+  aScore: 6500,
+  bScore: 4000,
+  cScore: 1800,
+  creditPenalty: 1200,
+  turnPenalty: 15,
+  freeTurns: 70,
+};
+
 /** The ladder: five champions, then the Mistress herself as the final boss. */
 export const CHAMPIONS = [
   {
@@ -64,6 +78,9 @@ export const CHAMPIONS = [
       'Mira: "Then climb over me. Kneel first, if you would like a head start."',
     ],
     mid: 'Mira: "Hmph. You have better footing than I gave you credit for. Do not let it go to your head."',
+    desperate: 'Mira: "No — the Gate does not fall to a boy with muddy boots!"',
+    breakLine: 'Mira: "My spear... my knees — the Gatekeeper kneels?!"',
+    taunt: 'Mira: "Kneel first, if you would like a head start."',
     win: 'Mira: "Take the rung. The Duchess will not be as polite as I was."',
     lose: 'Mira: "Down you go. The floor suits you — stay there and think about your manners."',
     submit: 'You kneel, bow your head, and polish Mira\'s boot with your sleeve while the crowd cheers her name.',
@@ -89,6 +106,9 @@ export const CHAMPIONS = [
       'Selene: "Then we shall see how well you listen on your knees."',
     ],
     mid: 'Selene: "You dare strike back? Delightful. Most boys simply apologise and stay down."',
+    desperate: 'Selene: "My crop... trembling? How dare you make a duchess sweat."',
+    breakLine: 'Selene: "A duchess, on her knees, in public... unspeakable!"',
+    taunt: 'Selene: "Stand straight, eyes down — class is in session."',
     win: 'Selene: "Well struck. Take my ribbon as your prize — and do not lose it to the Blade Dancer."',
     lose: 'Selene: "There. Chin up, shoulders back. Even a loser can have good posture."',
     submit: 'You carry Selene\'s cloak to her seat, bow, and pour her tea while she inspects your manners.',
@@ -113,6 +133,9 @@ export const CHAMPIONS = [
       'Kaede: "Bold. The dance only ends when one of us bows. I never bow."',
     ],
     mid: 'Kaede: "Your footwork is honest. I will remember it — after I cut it from under you."',
+    desperate: 'Kaede: "My steps falter...? Then I shall dance on the edge itself!"',
+    breakLine: 'Kaede: "The dance... stops. My knees remember the floor."',
+    taunt: 'Kaede: "The dance ends when one of us bows. I never bow."',
     win: 'Kaede: "A clean bout. You dance well, challenger. The Enchantress will not give you a fair tempo."',
     lose: 'Kaede: "The dance is over. Bow, challenger — even a defeated dancer bows."',
     submit: 'You bow low, sheathe your pride, and carry Kaede\'s sword-case to the rack as the crowd applauds her form.',
@@ -138,6 +161,9 @@ export const CHAMPIONS = [
       'Ophelia: "The top is a throne, dear. Thrones are not for boys who cannot sit still."',
     ],
     mid: 'Ophelia: "You broke my binding? How rude. And how interesting."',
+    desperate: 'Ophelia: "The cards scream ruin — for me? Impossible. Draw again!"',
+    breakLine: 'Ophelia: "The velvet slips — I kneel? The cards never said... they never said."',
+    taunt: 'Ophelia: "I see velvet in your fortune, dear. And you, wrapped in it."',
     win: 'Ophelia: "The cards lied to me, just this once. Go on, challenger — the Valkyrie is waiting."',
     lose: 'Ophelia: "Shh. The ribbons are only for show. Kneel, and the show is over."',
     submit: 'Velvet ribbons drape over your shoulders like a servant\'s sash as you kneel and present Ophelia\'s fan.',
@@ -163,6 +189,9 @@ export const CHAMPIONS = [
       'Valeria: "Climb, then. The throne room is behind me — and I do not kneel."',
     ],
     mid: 'Valeria: "You cracked my guard. No one has done that in three seasons."',
+    desperate: 'Valeria: "Cracked... not broken. A wall falls only when it chooses!"',
+    breakLine: 'Valeria: "The wall... kneels. Mark the day, challenger. Mark it well."',
+    taunt: 'Valeria: "Walls do not move, boy. They break what hits them."',
     win: 'Valeria: "Take the final rung. The Mistress has waited a long time for someone worth her time."',
     lose: 'Valeria: "The wall stands. Kneel, challenger — it is the only honest place left for you."',
     submit: 'You kneel before Valeria\'s greatsword, bow your head, and hold her helm while she takes her seat.',
@@ -189,18 +218,46 @@ export const CHAMPIONS = [
       'The Mistress: "I am the Demon Queen of this hollow. And you, my dear, are the finest toy to walk in here in years."',
     ],
     mid: 'The Mistress: "You cut the Queen?! Oh, bravo. I have not bled in a century — I almost forgot the colour."',
+    desperate: 'The Mistress: "A century unbowed... and a boy brings the Queen to one knee?"',
+    breakLine: 'The Mistress: "The Queen... kneels? Oh, little challenger, you will pay for this view."',
+    taunt: 'The Mistress: "Kneel, or be crowned in defeat."',
     win: 'The Mistress: "Take the crown, challenger. You have earned the only thing in this arena I could not give: my respect."',
     lose: 'The Mistress: "Kneel, my little champion. The throne was never the prize. You were."',
     submit: 'You kneel at the foot of the throne and present the Queen\'s crown on a velvet cushion. The arena roars.',
   },
 ];
 
+/**
+ * The Queen's Decrees: every third turn the Mistress imposes a rule on the next turn.
+ * Rolled at the end of a turn, announced in the log, bannered while the player chooses.
+ */
+export const DECREES = [
+  { id: 'noguard', name: "Queen's Decree — No Guard", text: 'Guard is forbidden this turn. Stand and take it.' },
+  { id: 'doublesp', name: "Queen's Decree — Generosity", text: 'Double SP gain this turn. The Queen provides.' },
+  { id: 'haste', name: "Queen's Decree — Haste", text: 'The timing bar hastens this turn. Keep up.' },
+  { id: 'halfspecial', name: "Queen's Decree — Indulgence", text: 'Specials cost half SP this turn. Indulge.' },
+  { id: 'firstcrit', name: "Queen's Decree — Favour", text: "The Queen's favour: your first strike this turn lands as a critical." },
+];
+
+/** Stagger needed to BREAK a duelist, and what a clean won exchange adds. */
+export const STAGGER = { max: 100, win: 30, counter: 25, clash: 15, trade: 20, tradeSelf: 8, lose: 30, broken: 20, chip: 5, critBonus: 10, rose: 50 };
+
+/** Crowd favour: what fills the meter, and the boons granted at full (alternating). */
+export const CROWD = { max: 100, crit: 25, provoke: 20, break: 30, heal: 25 };
+
+/** The player's one-use arena items, in menu order. One item per duel, three per run. */
+export const ITEMS = [
+  { id: 'drink', name: 'Cheer Drink', desc: 'Restore 30 HP', key: '1' },
+  { id: 'smoke', name: 'Smoke Pellet', desc: 'Evade the next attack entirely', key: '2' },
+  { id: 'rose', name: 'Golden Rose', desc: "Fill half the champion's Stagger", key: '3' },
+];
+
 /** The four commands, in the order they appear on the command bar. */
 export const COMMANDS = [
-  { id: 'strike', name: 'Strike', key: '1', hint: 'Beat Provoke · loses to Guard & Special' },
-  { id: 'special', name: 'Special', key: '2', hint: 'Costs 35 SP · beats Strike, loses to Provoke' },
-  { id: 'guard', name: 'Guard', key: '3', hint: 'Beats Strike & Special · loses to Provoke' },
-  { id: 'provoke', name: 'Provoke', key: '4', hint: 'Beats Guard & Special · loses to Strike' },
+  { id: 'strike', name: 'Strike', key: '1', hint: 'Beats Provoke' },
+  { id: 'special', name: 'Special', key: '2', hint: 'Costs SP · beats Strike' },
+  { id: 'guard', name: 'Guard', key: '3', hint: 'Beats Strike & Special' },
+  { id: 'provoke', name: 'Provoke', key: '4', hint: 'Beats Guard & Special' },
 ];
 
 /** Rock-paper-scissors table: outcome of the player's command against the enemy's. */
