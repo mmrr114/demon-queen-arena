@@ -36,19 +36,20 @@ export function stageShot(name, world) {
   }
 
   if (name === 'play') {
-    // The head maid's duel, frozen the moment her finisher is telegraphed: the
-    // warning strip shows, the command deck is live, and both duelists' faces
-    // stay fully visible — the counter-QTE modal would cover them. The driver
-    // never counters a finisher QTE: it steps until the telegraph opens, then stops.
+    // The Demon Queen's duel, frozen the moment her finisher is telegraphed:
+    // her true form is revealed (crimson phase-2 backdrop), the warning strip
+    // shows, the command deck is live, and both duelists' faces stay fully
+    // visible — the counter-QTE modal would cover them. The driver never
+    // counters a finisher QTE: it steps until the telegraph opens, then stops.
     scriptMeta(world);
-    world.state.meta.towerCleared = true;
-    world.state.meta.coletteBeaten = true;
     world.state.meta.skills = ['spSurge', 'queensBane', 'roseStep'];
-    world.startHeadMaidDuel();
-    const maidBattle = world.state.battle;
-    maidBattle.enemyHp = Math.floor(maidBattle.champ.hp * 0.24);
+    // The HUD reads the floor from state.rung: this is the final rung.
+    world.state.rung = 7;
+    world.startBattle(7);
+    const queenBattle = world.state.battle;
+    queenBattle.enemyHp = Math.floor(queenBattle.champ.hp * 0.24);
     let guard = 0;
-    while (guard < 200) {
+    while (guard < 300) {
       guard += 1;
       const battle = world.state.battle;
       if (!battle || battle.result) break;
@@ -73,15 +74,6 @@ export function stageShot(name, world) {
         continue;
       }
       world.step(STEP);
-    }
-    // Freeze the QTE marker just inside the gold zone.
-    const qteBattle = world.state.battle;
-    if (qteBattle && qteBattle.qte) {
-      let steps = 0;
-      while (qteBattle.qte && qteBattle.qte.pos < 0.44 && steps < 120) {
-        world.step(STEP);
-        steps += 1;
-      }
     }
     return { screen: SCREEN_PLAY, best: world.state.score };
   }

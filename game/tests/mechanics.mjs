@@ -736,6 +736,48 @@ section('14. Colette sparring and romance');
 }
 
 /* ------------------------------------------------------------------ */
+/* 15. Battle juice (v7): hit-stop and the BREAK shatter flash are      */
+/* visual-only — they freeze or flash the frame, never the rules.       */
+/* ------------------------------------------------------------------ */
+section('15. Battle juice (v7)');
+{
+  const world = createWorld(createRandom(71));
+  world.startBattle(0);
+  const battle = world.state.battle;
+  check('hit-stop starts at zero', battle.hitstop === 0);
+  check('BREAK flash starts at zero', battle.breakFlash === 0);
+  // A landed strike sets a hit-stop and a damage float; the freeze is then
+  // consumed by step() without advancing the timing bar or the animation.
+  world.chooseCommand('strike');
+  world.lockTiming(0);
+  if (world.state.battle.phase === 'qte') world.lockQte(0);
+  check('a landed hit sets a hit-stop', battle.hitstop > 0);
+  check('a landed hit leaves a damage float', battle.floats.length > 0);
+  const hpBefore = battle.enemyHp;
+  const hitstop = battle.hitstop;
+  world.step(STEP);
+  check('hit-stop freezes the duel for a beat', battle.enemyHp === hpBefore && battle.hitstop < hitstop);
+  // A turn still resolves quickly: the resolve beat turns over within 60 steps.
+  let n = 0;
+  while (battle.phase !== 'choose' && n < 60) {
+    world.step(STEP);
+    n += 1;
+  }
+  check('a duel turn resolves within 60 steps', battle.phase === 'choose', `phase=${battle.phase} after ${n}`);
+  // A BREAK, forced deterministically with the Golden Rose at 99 stagger,
+  // sets the long hit-stop and the shatter flash, and both decay.
+  battle.enemyStagger = 99;
+  world.chooseCommand('items');
+  world.useItem('rose');
+  check('a BREAK kneels the champion', battle.enemyKneel === true);
+  check('a BREAK sets the shatter flash', battle.breakFlash > 0);
+  check('a BREAK sets the long hit-stop', battle.hitstop > 0.1);
+  const flash = battle.breakFlash;
+  world.step(STEP);
+  check('the shatter flash decays through the freeze', battle.breakFlash < flash);
+}
+
+/* ------------------------------------------------------------------ */
 console.log(`\n${passed} passed, ${failed} failed.`);
 if (failed > 0) {
   console.log(`Failures: ${failures.join(', ')}`);

@@ -28,9 +28,9 @@ export const EVENT_PHASE2 = 4096;
 export const EVENT_FINISHER = 8192;
 
 /** How long a resolution animation plays, in seconds. */
-const RESOLVE_SECONDS = 0.85;
+const RESOLVE_SECONDS = 0.7;
 /** How long a special-move cut-in banner stays up, in seconds. */
-const CUTIN_SECONDS = 1.1;
+const CUTIN_SECONDS = 0.95;
 /** How long the victory / submission beat plays before the screen changes. */
 const AFTERMATH_SECONDS = 1.4;
 /** Stagger gained by winning an exchange; Heavy champions build 50% more. */
@@ -188,6 +188,10 @@ export function createWorld(random) {
       log: [],
       floats: [],
       shake: 0,
+      // Battle juice, visual only: a hit-stop freeze after solid hits, and a
+      // shatter flash when a BREAK lands. Neither touches any rule or number.
+      hitstop: 0,
+      breakFlash: 0,
       midShown: false,
       midLine: null,
       result: null,
@@ -402,6 +406,9 @@ export function createWorld(random) {
         addCrowd(battle, CROWD_BREAK);
         if (!battle.spar) state.run.breaks += 1;
         battle.duelBreaks += 1;
+        // The BREAK lands with a beat: a longer hit-stop and a shatter flash.
+        battle.hitstop = Math.max(battle.hitstop, 0.18);
+        battle.breakFlash = 0.6;
         events |= EVENT_BREAK;
       }
     } else {
@@ -411,6 +418,8 @@ export function createWorld(random) {
         battle.playerKneel = true;
         battle.breakLine = 'Ren BREAKS — he kneels, and takes +50% damage!';
         battle.log.push(battle.breakLine);
+        battle.hitstop = Math.max(battle.hitstop, 0.18);
+        battle.breakFlash = 0.6;
         events |= EVENT_BREAK;
       }
     }
@@ -563,6 +572,8 @@ export function createWorld(random) {
       battle.playerSp = clamp(battle.playerSp + spGain(battle, PLAYER.spPerHit), 0, PLAYER.spMax);
       if (!battle.spar) state.run.damageDealt += dmg;
       addFloat(battle, enemyX, midY - 40, `-${dmg}${label ? ` ${label}` : ''}`, '#d8b56a');
+      // Hit-stop: a solid hit freezes the frame briefly, a crit longer.
+      battle.hitstop = Math.max(battle.hitstop, label && label.includes('CRIT') ? 0.12 : 0.05);
       events |= EVENT_HIT;
     };
     const dealToPlayer = (dmg, opts = {}) => {
@@ -580,6 +591,7 @@ export function createWorld(random) {
       }
       addFloat(battle, playerX, midY - 40, `-${dmg}`, '#c96a5e');
       battle.shake = 0.35;
+      battle.hitstop = Math.max(battle.hitstop, 0.06);
       events |= EVENT_HIT;
       return dmg;
     };
@@ -680,6 +692,7 @@ export function createWorld(random) {
         battle.enemySp = clamp(battle.enemySp + 10, 0, PLAYER.spMax);
         addFloat(battle, playerX, midY - 40, '-4 GUARD BROKEN', '#e5534b');
         battle.shake = 0.25;
+        battle.hitstop = Math.max(battle.hitstop, 0.06);
         battle.log.push(`${champ.name}'s provoke shatters Ren's guard!`);
         events |= EVENT_PROVOKE;
       } else {
@@ -1070,6 +1083,7 @@ export function createWorld(random) {
         battle.playerHp = Math.max(0, battle.playerHp - dmg);
         battle.playerSp = clamp(battle.playerSp + 15, 0, PLAYER.spMax);
         addFloat(battle, playerX, midY - 40, `-${dmg} COUNTERED`, '#4fc3f7');
+        battle.hitstop = Math.max(battle.hitstop, 0.06);
         battle.log.push(`Ren counters ${battle.champ.name}'s special — half damage, +15 SP!`);
       } else {
         battle.playerSp = clamp(battle.playerSp + 20, 0, PLAYER.spMax);
@@ -1083,6 +1097,7 @@ export function createWorld(random) {
         battle.playerHp = Math.max(0, battle.playerHp - dmg);
         addFloat(battle, playerX, midY - 40, `-${dmg}`, '#c96a5e');
         battle.shake = 0.35;
+        battle.hitstop = Math.max(battle.hitstop, 0.06);
       }
       if (qte.kind === 'trick') applyTrickEffect(battle);
       if (qte.kind === 'finisher') {
@@ -1110,6 +1125,14 @@ export function createWorld(random) {
     const battle = state.battle;
     if (!battle) return 0;
     let events = 0;
+    // Hit-stop: while it runs the whole duel freezes for a beat — timing bar,
+    // animations and floats alike. It is visual only; no rule reads it. The
+    // shatter flash still fades in real time through the freeze.
+    if (battle.breakFlash > 0) battle.breakFlash = Math.max(0, battle.breakFlash - dt * 1.5);
+    if (battle.hitstop > 0) {
+      battle.hitstop = Math.max(0, battle.hitstop - dt);
+      return 0;
+    }
     // Ghost HP drains toward the real value, for the ghost-drain bars.
     const drain = (ghost, real) => (ghost > real ? Math.max(real, ghost - dt * 60) : real);
     battle.playerHpGhost = drain(battle.playerHpGhost, battle.playerHp);

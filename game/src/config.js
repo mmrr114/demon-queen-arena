@@ -430,7 +430,7 @@ export const LAYOUT = {
   decree: { y: 78, h: 22 },
   stage: { y: 104, h: 292, groundY: 380 },
   deck: { y: 404, h: 128 },
-  log: { y: 410, lines: 3, lineHeight: 17 },
+  log: { y: 416, lines: 3, lineHeight: 17 },
   cmds: { y: 464, h: 60 },
   colGap: 24,
   rowHeight: 30,

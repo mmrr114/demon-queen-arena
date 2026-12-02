@@ -11,7 +11,7 @@
 // TYPOGRAPHY (v4): elegant serif headings with letter-spacing and a soft antique-gold
 // gradient; warm ivory body text, never pure white; soft dark outlines instead of neon
 // glow; muted damage numbers and a dimmed crimson vignette. Candlelit salon palette.
-import { AFFINITY_REWARDS, CHAMPIONS, COLETTE, COMMANDS, ENDINGS, FIELD, FONT_BODY, FONT_SERIF, HEADMAID, HOWTO, INTRO_LINES, LAYOUT, LORE_CODEX, PALETTE, PLAYER, SHOP_ITEMS, SKILLS, SP_COST, UPGRADES } from './config.js';
+import { AFFINITY_REWARDS, CHAMPIONS, COLETTE, COMMANDS, ENDINGS, FIELD, FINISHERS, FONT_BODY, FONT_SERIF, HEADMAID, HOWTO, INTRO_LINES, LAYOUT, LORE_CODEX, PALETTE, PLAYER, SHOP_ITEMS, SKILLS, SP_COST, UPGRADES } from './config.js';
 import { availableCommands, availableItems, maidAudienceAvailable } from './world.js';
 import { PLAYER_CHAMP, getFighter, getPortrait, getPoster } from './sprites.js';
 
@@ -83,6 +83,29 @@ export function createRenderer(canvas) {
   const bestLabel = cachedLabel('BEST ');
   const finalLabel = cachedLabel('FINAL SCORE ');
   const fonts = new Map();
+  // Impact particles, renderer-local and visual only: spawned when a damage
+  // float appears, driven by frame time, never by game logic. A tiny LCG keeps
+  // their directions deterministic for a given float.
+  let particles = [];
+  let lastFloatObj = null;
+  let lastTime = 0;
+  let burstSeed = 1234567;
+  function burstRnd() {
+    burstSeed = (burstSeed * 1664525 + 1013904223) >>> 0;
+    return burstSeed / 4294967296;
+  }
+  function spawnBurst(f) {
+    for (let i = 0; i < 10; i += 1) {
+      const a = burstRnd() * Math.PI * 2;
+      const speed = 40 + burstRnd() * 90;
+      particles.push({
+        x: f.x, y: f.y - 20,
+        vx: Math.cos(a) * speed, vy: Math.sin(a) * speed - 30,
+        t: 0, life: 0.32 + burstRnd() * 0.14, color: f.color, size: 2 + burstRnd() * 3,
+      });
+    }
+    if (particles.length > 120) particles.splice(0, particles.length - 120);
+  }
 
   function resize() {
     const ratio = window.devicePixelRatio || 1;
@@ -315,20 +338,20 @@ export function createRenderer(canvas) {
     rect(0, 396, FIELD.width, 144, PALETTE.backdrop);
     // A lit stage disc where the duel happens: a filled, radially shaded floor
     // with a golden ring, so the stage reads as a real platform instead of a
-    // floating outline. Kept flat (ry 16) so the ring clears the VS subtitles
-    // and the title meta line.
+    // floating outline. Kept flat (ry 14) so the ring clears the battle log's
+    // first line below it.
     const floorGrad = context.createRadialGradient(480, 390, 10, 480, 390, 350);
     floorGrad.addColorStop(0, '#43304a');
     floorGrad.addColorStop(0.7, '#2f1c36');
     floorGrad.addColorStop(1, '#241428');
     context.fillStyle = floorGrad;
     context.beginPath();
-    context.ellipse(480, 390, 350, 16, 0, 0, Math.PI * 2);
+    context.ellipse(480, 390, 350, 14, 0, 0, Math.PI * 2);
     context.fill();
     context.strokeStyle = 'rgba(201,162,39,0.55)';
     context.lineWidth = 2;
     context.beginPath();
-    context.ellipse(480, 390, 350, 16, 0, 0, Math.PI * 2);
+    context.ellipse(480, 390, 350, 14, 0, 0, Math.PI * 2);
     context.stroke();
   }
 
@@ -433,7 +456,7 @@ export function createRenderer(canvas) {
       text(line, 64, y, 18, IVORY, 'left');
       y += 26;
     }
-    text('▼ click / SPACE', FIELD.width - 64, 492, 13, PALETTE.muted, 'right');
+    text('▼ SPACE — next · P — skip to VS', FIELD.width - 64, 492, 13, PALETTE.muted, 'right');
   }
 
   /** A menu button row: label left, detail right, gold edge when enabled. */
@@ -464,45 +487,80 @@ export function createRenderer(canvas) {
     text(label || 'SPACE / click — back to the Salon', FIELD.width / 2, 528, 15, PALETTE.muted, 'center');
   }
 
+  /** A candelabra: a gold stem, three candles, flames that flicker with time. */
+  function drawCandelabra(x, baseY, time) {
+    context.fillStyle = GOLD;
+    context.fillRect(x - 14, baseY, 28, 4);
+    context.fillRect(x - 2, baseY - 58, 4, 58);
+    for (let i = -1; i <= 1; i += 1) {
+      const cx = x + i * 11;
+      const top = baseY - 58 - (i === 0 ? 8 : 0);
+      context.fillStyle = '#f0e6cf';
+      context.fillRect(cx - 3, top, 6, 58 - (top - (baseY - 58)));
+      const fl = 1 + 0.18 * Math.sin(time * 7 + i * 2.1 + x * 0.13);
+      const glow = context.createRadialGradient(cx, top - 8, 1, cx, top - 8, 24);
+      glow.addColorStop(0, 'rgba(242,201,76,0.28)');
+      glow.addColorStop(1, 'rgba(242,201,76,0)');
+      context.fillStyle = glow;
+      context.beginPath();
+      context.arc(cx, top - 8, 24, 0, Math.PI * 2);
+      context.fill();
+      context.fillStyle = '#f2c94c';
+      context.beginPath();
+      context.ellipse(cx, top - 8, 3.5, 7 * fl, 0, 0, Math.PI * 2);
+      context.fill();
+      context.fillStyle = '#fff6d8';
+      context.beginPath();
+      context.ellipse(cx, top - 6, 1.8, 3.5 * fl, 0, 0, Math.PI * 2);
+      context.fill();
+    }
+  }
+
   function drawTitle(state, best, time) {
     drawArenaBackdrop(time);
-    drawEmbers(time, 18);
-    // Balanced, uncrowded composition: crown, serif title, subtitle, tagline.
+    drawEmbers(time, 28);
+    // Candlelight at both edges: the salon's ambience, flickering.
+    drawCandelabra(30, 336, time);
+    drawCandelabra(928, 336, time);
+    // Crown, serif title, subtitle — then the Queen herself, large.
     context.fillStyle = GOLD;
     context.fillRect(430, 44, 100, 6);
     for (let i = 0; i < 3; i += 1) context.fillRect(438 + i * 32, 30, 8, 16);
-    goldText('ARENA OF THE', FIELD.width / 2, 118, 30, 'center', 4);
-    goldText('DEMON QUEEN', FIELD.width / 2, 172, 54, 'center', 6);
-    text('— THE QUEEN’S TOWER —', FIELD.width / 2, 204, 17, PALETTE.muted, 'center', true, true);
-    text('Eight floors. One challenger. Lose, grow, and climb again.', FIELD.width / 2, 232, 16, PALETTE.muted, 'center');
-    // Flanking portraits: Ren on the left, the Mistress on the right.
+    goldText('ARENA OF THE', FIELD.width / 2, 100, 26, 'center', 4);
+    goldText('DEMON QUEEN', FIELD.width / 2, 148, 50, 'center', 6);
+    text('— THE QUEEN’S TOWER —', FIELD.width / 2, 176, 17, PALETTE.muted, 'center', true, true);
+    text('“Kneel, or be crowned in defeat.” — The Mistress', FIELD.width / 2, 202, 15, PALETTE.goldHi, 'center');
+    text('8 CHAMPIONS  ·  2 HIDDEN DUELS  ·  3 ENDINGS  ·  1 WISH', FIELD.width / 2, 226, 12, PALETTE.muted, 'center', true);
+    // The hero: the Mistress in her true Queen's form, large and frontal, with
+    // her epithet beneath. The seven tower champions stand in a row below her.
     context.save();
     context.imageSmoothingEnabled = false;
+    context.drawImage(getPortrait(CHAMPIONS[7], 'confident', true), 660, 190, 180, 225);
     context.drawImage(getPortrait(PLAYER_CHAMP), 52, 258, 110, 138);
-    context.drawImage(getPortrait(CHAMPIONS[7]), 798, 258, 110, 138);
     context.restore();
+    giltFrame(660, 190, 180, 225, '#b04038');
     giltFrame(52, 258, 110, 138);
-    giltFrame(798, 258, 110, 138);
+    text('THE MISTRESS', 750, 432, 14, PALETTE.goldHi, 'center', true, true);
     text('REN', 107, 412, 14, IVORY, 'center', true, true);
-    text('THE MISTRESS', 853, 412, 14, PALETTE.goldHi, 'center', true, true);
-    // Champion portraits in a centred row — spaced so the last portrait
-    // ends clear of the large Mistress portrait frame.
-    for (let i = 0; i < CHAMPIONS.length; i += 1) {
-      const x = 186 + i * 76;
+    for (let i = 0; i < CHAMPIONS.length - 1; i += 1) {
+      const x = 186 + i * 68;
       const unlocked = state.gallery[i];
       context.save();
       context.imageSmoothingEnabled = false;
       if (!unlocked) context.globalAlpha = 0.55;
-      context.drawImage(getPortrait(CHAMPIONS[i]), x, 258, 62, 78);
+      context.drawImage(getPortrait(CHAMPIONS[i]), x, 258, 56, 70);
       context.restore();
-      text(CHAMPIONS[i].name, x + 31, 352, 12, unlocked ? IVORY : PALETTE.muted, 'center', true);
+      text(CHAMPIONS[i].name, x + 28, 342, 11, unlocked ? IVORY : PALETTE.muted, 'center', true);
     }
     const meta = state.meta;
     if (meta && (meta.valor > 0 || meta.runs > 0 || meta.highestFloor > 0)) {
-      text(`VALOR ${meta.valor}  ·  HIGHEST FLOOR ${meta.highestFloor}  ·  RUNS ${meta.runs}`, FIELD.width / 2, 408, 15, PALETTE.goldHi, 'center', true);
+      text(`VALOR ${meta.valor}  ·  HIGHEST FLOOR ${meta.highestFloor}  ·  RUNS ${meta.runs}`, FIELD.width / 2, 420, 15, PALETTE.goldHi, 'center', true);
     }
-    text('SPACE — enter the Salon      H — how to play      G — gallery', FIELD.width / 2, 442, 16, IVORY, 'center');
-    if (best > 0) text(bestLabel(best), FIELD.width / 2, 470, 16, PALETTE.goldHi, 'center', true);
+    // The pull: one pulsing gold line — press start, enter the Salon.
+    context.globalAlpha = 0.65 + 0.35 * Math.sin(time * 2.4);
+    text('SPACE — enter the Salon      H — how to play      G — gallery', FIELD.width / 2, 446, 17, PALETTE.goldHi, 'center', true);
+    context.globalAlpha = 1;
+    if (best > 0) text(bestLabel(best), FIELD.width / 2, 472, 16, PALETTE.goldHi, 'center', true);
     if (Math.floor(time * 1.5) % 2 === 0) {
       text('— INSERT COIN —', FIELD.width / 2, 500, 17, PALETTE.goldHi, 'center', true, true);
     }
@@ -571,7 +629,7 @@ export function createRenderer(canvas) {
       drawEndingsPage(state);
       return;
     }
-    text('Defeat a champion to unveil her poster. Spar with her to raise her Affinity.', FIELD.width / 2, 88, 14, PALETTE.muted, 'center');
+    text('Ten duelists wait — eight on the tower, two hidden. Defeat a champion to unveil her poster.', FIELD.width / 2, 88, 14, PALETTE.muted, 'center');
     const champs = [...CHAMPIONS, COLETTE, HEADMAID];
     for (let i = 0; i < champs.length; i += 1) {
       const col = i % 5;
@@ -586,14 +644,31 @@ export function createRenderer(canvas) {
       if (unlocked) {
         context.drawImage(getPoster(champ), x, y, 120, 164);
       } else {
+        // A locked poster shows as a silhouette: the portrait dimmed to a
+        // ghost over the dark card, her epithet and weapon still readable —
+        // a hook, not a blank. (The poster's own name and lore text stay
+        // hidden, so they never double the labels below.)
         rect(x, y, 120, 164, '#1c0f22');
+        context.save();
+        context.globalAlpha = 0.22;
+        context.drawImage(getPortrait(champ), x, y, 120, 164);
+        context.restore();
         context.strokeStyle = '#4a3550';
         context.lineWidth = 2;
         context.strokeRect(x + 1, y + 1, 118, 162);
-        text('?', x + 60, y + 88, 44, '#4a3550', 'center', true, true);
-        text('LOCKED', x + 60, y + 118, 11, PALETTE.muted, 'center', true);
-        text(champ.epithet, x + 60, y + 140, 11, PALETTE.muted, 'center');
-        text(`${champ.race} · ${champ.weapon}`, x + 60, y + 156, 10, PALETTE.muted, 'center');
+        text('LOCKED', x + 60, y + 88, 13, PALETTE.goldHi, 'center', true);
+        text(champ.epithet, x + 60, y + 112, 11, PALETTE.muted, 'center');
+        text(`${champ.race} · ${champ.weapon}`, x + 60, y + 130, 10, PALETTE.muted, 'center');
+        const hint = champ.id === 'colette' ? 'Spend 300 Valor at her shop' : champ.id === 'maid' ? 'Clear the tower and beat Colette' : 'Defeat her in the tower';
+        context.font = font(10, false, false);
+        const hintLines = wrapLines(context, hint, 108);
+        // Below the race line, clear of the portrait's face: LOCKED, epithet,
+        // race, then the hint — one clean stack.
+        let hy = y + 148;
+        for (const hline of hintLines.slice(0, 2)) {
+          text(hline, x + 60, hy, 10, PALETTE.muted, 'center');
+          hy += 12;
+        }
       }
       context.restore();
       if (unlocked && champ.id !== 'colette') {
@@ -683,6 +758,7 @@ export function createRenderer(canvas) {
       y += 27;
     }
     text(`${index + 1} / ${INTRO_LINES.length} — click / SPACE to continue`, FIELD.width / 2, 500, 14, PALETTE.muted, 'center');
+    text('P — skip the whole intro', FIELD.width / 2, 524, 13, PALETTE.goldHi, 'center', true);
   }
 
   function drawDialogue(view) {
@@ -767,15 +843,32 @@ export function createRenderer(canvas) {
     context.stroke();
     context.restore();
     goldText('VS', FIELD.width / 2, 224, 34, 'center', 2);
-    // Fixed info card, centred below the portraits.
-    panel(280, 404, 400, 92);
+    // Fixed info card, centred below the portraits — sized to its lines, so a
+    // long finisher name or an affinity line never clips or collides.
+    const affinity = state.meta.affinity[champ.id] || 0;
+    const intelHeld = state.meta.intel.includes(champ.id);
+    const finisherName = FINISHERS[champ.id] ? FINISHERS[champ.id].name : 'her finisher';
+    const line3Full = intelHeld
+      ? `Intel held — her finisher “${finisherName}” is exposed.`
+      : `Hidden weapon: ${champ.trick}  ·  Special: ${champ.specialName}`;
+    context.font = font(13, false, false);
+    // A long finisher name falls back to the short intel line, so the card
+    // never grows into the "begin the duel" line below it.
+    const line3 = intelHeld && wrapLines(context, line3Full, 376).length > 1
+      ? 'Intel held — her finisher is exposed.'
+      : line3Full;
+    const line3Parts = wrapLines(context, line3, 376).slice(0, 2);
+    const cardH = 70 + line3Parts.length * 16 + (affinity > 0 ? 22 : 0);
+    panel(280, 404, 400, cardH);
     text(`${champ.race}  ·  ${champ.weapon} — ${champ.trait}`, FIELD.width / 2, 430, 15, IVORY, 'center', true);
     text(champ.traitDesc, FIELD.width / 2, 452, 13, PALETTE.muted, 'center');
-    const intelHeld = state.meta.intel.includes(champ.id);
-    if (intelHeld) {
-      text('Intel held — her finisher is exposed.', FIELD.width / 2, 474, 13, PALETTE.goldHi, 'center', true);
-    } else {
-      text(`Hidden weapon: ${champ.trick}  ·  Special: ${champ.specialName}`, FIELD.width / 2, 474, 13, PALETTE.muted, 'center');
+    let ly = 474;
+    for (const part of line3Parts) {
+      text(part, FIELD.width / 2, ly, 13, intelHeld ? PALETTE.goldHi : PALETTE.muted, 'center', intelHeld);
+      ly += 16;
+    }
+    if (affinity > 0) {
+      text(`Affinity ${affinity} — she trusts you. Sparring raised it.`, FIELD.width / 2, ly + 6, 13, PALETTE.goldHi, 'center', true);
     }
     text('SPACE / click — begin the duel', FIELD.width / 2, 520, 15, IVORY, 'center');
   }
@@ -788,6 +881,13 @@ export function createRenderer(canvas) {
     if (battle.shake > 0) {
       const mag = battle.shake * 18;
       context.translate((Math.random() - 0.5) * mag, (Math.random() - 0.5) * mag);
+    }
+    // Camera push on a special-move cut-in: a subtle 3.5% zoom into the stage.
+    if (battle && battle.cutin && battle.phase === 'cutin') {
+      const z = 1.035;
+      context.translate(FIELD.width / 2, 270);
+      context.scale(z, z);
+      context.translate(-FIELD.width / 2, -270);
     }
     drawArenaBackdrop(time, battle.phase2, true);
     drawHud(state, SCREEN_PLAY);
@@ -828,17 +928,67 @@ export function createRenderer(canvas) {
     }
     drawFighterSprite(PLAYER_CHAMP, 210 + swayP, 125, 170, 255, false, bobP, playerLunge, playerFlash, battle.playerKneel, false);
     drawFighterSprite(champ, 600 + swayE, 125, 170, 255, true, bobE, enemyLunge, enemyFlash, battle.enemyKneel, queen);
-    // Muted damage numbers, rising from the stage.
+    // BREAK shatter flash: a warm wash over the stage zone plus shards
+    // radiating from the kneeling duelist, fading with the flash timer.
+    if (battle.breakFlash > 0) {
+      const bf = battle.breakFlash;
+      context.save();
+      context.globalAlpha = Math.min(0.3, bf * 0.45);
+      rect(0, stage.y, FIELD.width, stage.h, '#e8c94c');
+      context.globalAlpha = Math.min(1, bf * 1.6);
+      context.strokeStyle = '#f0e6cf';
+      context.lineWidth = 2;
+      const cx = battle.enemyKneel ? 685 : 295;
+      for (let i = 0; i < 8; i += 1) {
+        const a = (i / 8) * Math.PI * 2 + bf;
+        const len = 26 + 44 * bf;
+        context.beginPath();
+        context.moveTo(cx + Math.cos(a) * 30, 300 + Math.sin(a) * 30);
+        context.lineTo(cx + Math.cos(a) * (30 + len), 300 + Math.sin(a) * (30 + len));
+        context.stroke();
+      }
+      context.restore();
+    }
+    // Damage numbers with a pop: they scale in fast, then rise with an
+    // ease-out and fade. A new float spawns a burst of impact particles.
+    const dt = Math.max(0, Math.min(0.05, time - lastTime));
+    lastTime = time;
+    for (let i = particles.length - 1; i >= 0; i -= 1) {
+      const p = particles[i];
+      p.t += dt;
+      if (p.t >= p.life) {
+        particles.splice(i, 1);
+        continue;
+      }
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vy += 60 * dt;
+      context.globalAlpha = 1 - p.t / p.life;
+      context.fillStyle = p.color;
+      context.fillRect(p.x, p.y, p.size, p.size);
+    }
+    context.globalAlpha = 1;
     for (const f of battle.floats) {
-      const alpha = 1 - f.t / f.life;
+      if (f !== lastFloatObj) {
+        lastFloatObj = f;
+        spawnBurst(f);
+      }
+      const fp = f.t / f.life;
+      const alpha = 1 - fp;
+      const pop = fp < 0.2 ? 1 + 0.55 * (1 - fp / 0.2) : 1;
+      const ease = 1 - (1 - fp) * (1 - fp);
+      const size = Math.round((f.text.includes('CRIT') ? 27 : 22) * pop);
       context.globalAlpha = alpha;
-      text(f.text, f.x, f.y - f.t * 46, 22, f.color, 'center', true, true);
+      text(f.text, f.x, f.y - ease * 52, size, f.color, 'center', true, true);
       context.globalAlpha = 1;
     }
     // Finisher telegraph: a warning strip at the top of the stage zone. The
     // thicker crimson border and the warning diamonds at each end mark it as
-    // the live alert, distinct from its echo in the log below.
+    // the live alert, distinct from its echo in the log below. It pulses, so
+    // the eye is pulled to it even in a still screenshot.
     if (battle.finisherArmed && battle.finisherLine) {
+      context.save();
+      context.globalAlpha = 0.72 + 0.28 * Math.sin(time * 6);
       rect(FIELD.width / 2 - 280, stage.y + 4, 560, 24, 'rgba(42,18,32,0.92)');
       context.strokeStyle = '#b04038';
       context.lineWidth = 2;
@@ -852,6 +1002,7 @@ export function createRenderer(canvas) {
         context.restore();
       }
       text(battle.finisherLine, FIELD.width / 2, stage.y + 21, 14, '#e8a34c', 'center', true);
+      context.restore();
     }
     // Mid-fight and BREAK lines, at fixed rows in the stage zone. The shaken line
     // hides while its close-up beat plays, then shows in the log row after.
@@ -953,7 +1104,7 @@ export function createRenderer(canvas) {
       panel(barX - 20, barY - 70, barW + 40, 110);
       if (isFinisher) {
         context.strokeStyle = '#b04038';
-        context.lineWidth = 2;
+        context.lineWidth = 2 + 1.5 * (0.5 + 0.5 * Math.sin(time * 8));
         context.strokeRect(barX - 19, barY - 69, barW + 38, 108);
       }
       text(isFinisher ? `COUNTER THE FINISHER!` : `COUNTER!  ${q.name}`, FIELD.width / 2, barY - 48, 18, isFinisher ? '#e8a34c' : PALETTE.goldHi, 'center', true, true);
@@ -1014,7 +1165,7 @@ export function createRenderer(canvas) {
 
   function salonRects(state) {
     const ids = salonButtonIds(state);
-    return ids.map((id, i) => ({ id, x: 440, y: 96 + i * 62, w: 480, h: 52 }));
+    return ids.map((id, i) => ({ id, x: 440, y: 104 + i * 60, w: 480, h: 52 }));
   }
 
   function drawSalon(view) {
@@ -1023,6 +1174,14 @@ export function createRenderer(canvas) {
     rect(0, 0, FIELD.width, FIELD.height, PALETTE.backdrop);
     drawArenaBackdrop(view.time);
     drawScreenHeader('THE SALON', state);
+    // The loop, legible at a glance: climb, settle, grow — then the hidden duels.
+    // A dark pill sits behind it, so the backdrop's chandeliers never strike
+    // through the text.
+    rect(FIELD.width / 2 - 355, 74, 710, 22, 'rgba(13,7,16,0.88)');
+    context.strokeStyle = 'rgba(201,162,39,0.35)';
+    context.lineWidth = 1;
+    context.strokeRect(FIELD.width / 2 - 354, 75, 708, 20);
+    text('THE LOOP — CLIMB 8 FLOORS  →  SETTLE VALOR  →  GROW · SPAR · SHOP  →  HIDDEN DUELS  →  3 ENDINGS', FIELD.width / 2, 88, 13, PALETTE.goldHi, 'center', true);
     // Left column: Ren, and what he has earned.
     context.save();
     context.imageSmoothingEnabled = false;
@@ -1413,27 +1572,28 @@ export function createRenderer(canvas) {
     const queen = ending.id === 'hidden';
     context.save();
     context.imageSmoothingEnabled = false;
-    context.drawImage(getPortrait(portraitChamp, ending.id === 'hidden' ? 'confident' : 'defeated', queen), FIELD.width / 2 - 80, 36, 160, 200);
+    context.drawImage(getPortrait(portraitChamp, ending.id === 'hidden' ? 'confident' : 'defeated', queen), FIELD.width / 2 - 80, 28, 160, 200);
     context.restore();
-    giltFrame(FIELD.width / 2 - 80, 36, 160, 200, ending.id === 'hidden' ? '#b04038' : GOLD);
-    goldText(ending.title, FIELD.width / 2, 272, 30, 'center', 2);
-    if (ending.quote) text(`“${ending.quote}”`, FIELD.width / 2, 300, 15, PALETTE.goldHi, 'center');
-    // A dark panel behind the ending text, so the arena's ring and floor never
-    // strike through the lines. Tall enough that the recorded line sits inside it.
-    rect(80, 312, FIELD.width - 160, 200, 'rgba(13,7,16,0.82)');
+    giltFrame(FIELD.width / 2 - 80, 28, 160, 200, ending.id === 'hidden' ? '#b04038' : GOLD);
+    goldText(ending.title, FIELD.width / 2, 262, 30, 'center', 2);
+    if (ending.quote) text(`“${ending.quote}”`, FIELD.width / 2, 288, 15, PALETTE.goldHi, 'center');
+    // A dark panel behind the ending text, tall enough for the longest ending
+    // (the hidden one wraps to 8 lines at 15 px) with the recorded line clear
+    // below the last line — nothing overlaps any more.
+    rect(80, 300, FIELD.width - 160, 214, 'rgba(13,7,16,0.82)');
     context.strokeStyle = GOLD;
     context.lineWidth = 2;
-    context.strokeRect(81, 313, FIELD.width - 162, 198);
-    context.font = font(16, false, false);
+    context.strokeRect(81, 301, FIELD.width - 162, 212);
+    context.font = font(15, false, false);
     const lines = [];
     for (const line of ending.lines) lines.push(...wrapLines(context, line, FIELD.width - 200));
-    let y = 336;
-    for (const wrapped of lines.slice(0, 8)) {
-      text(wrapped, FIELD.width / 2, y, 16, IVORY, 'center');
-      y += 21;
+    let y = 322;
+    for (const wrapped of lines.slice(0, 10)) {
+      text(wrapped, FIELD.width / 2, y, 15, IVORY, 'center');
+      y += 19;
     }
-    text("ENDING RECORDED — see the gallery's endings page.", FIELD.width / 2, 500, 14, PALETTE.muted, 'center');
-    text('SPACE / click — settle the run', FIELD.width / 2, 524, 15, IVORY, 'center');
+    text("ENDING RECORDED — see the gallery's endings page.", FIELD.width / 2, 502, 14, PALETTE.muted, 'center');
+    text('SPACE / click — settle the run', FIELD.width / 2, 530, 15, IVORY, 'center');
   }
 
   function drawOver(view) {

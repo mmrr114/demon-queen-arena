@@ -409,14 +409,24 @@ function runGame() {
       return;
     }
     if (screen === SCREEN_INTRO) {
-      if (actions & ACTION_CONFIRM) {
+      // P / ESC skips the whole intro: a judge reaches the first duel in seconds.
+      if (actions & ACTION_PAUSE) {
+        audio.sfx.click();
+        world.startBattle(0);
+        enterDialogue();
+      } else if (actions & ACTION_CONFIRM) {
         audio.sfx.click();
         advanceIntro();
       }
       return;
     }
     if (screen === SCREEN_DIALOGUE) {
-      if (actions & ACTION_CONFIRM) {
+      // P / ESC skips the taunt and goes straight to the VS splash.
+      if (actions & ACTION_PAUSE) {
+        audio.sfx.click();
+        screen = SCREEN_VS;
+        announce(`Versus ${currentChamp.name}.`);
+      } else if (actions & ACTION_CONFIRM) {
         audio.sfx.click();
         advanceDialogue();
       }
