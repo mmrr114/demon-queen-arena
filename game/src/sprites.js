@@ -905,24 +905,31 @@ function drawHairFighter(g, style, colors, cx, top, scale) {
   const shine = lighten(hair, 0.4);
   const rim = lighten(hair, 0.55);
   if (style === 'bob') {
-    poly(g, [[cx - 18, top], [cx + 18, top], [cx + 18, top + 22], [cx - 18, top + 22]], hair);
-    strand(g, cx - 12, top, cx - 13, top + 20, 6, 3, 1, hair);
-    strand(g, cx, top, cx, top + 18, 6, 3, 0, hair);
-    strand(g, cx + 12, top, cx + 13, top + 20, 6, 3, -1, hair);
+    // Forehead band only — the face stays open skin below it (brows at top+16).
+    poly(g, [[cx - 18, top], [cx + 18, top], [cx + 18, top + 14], [cx - 18, top + 14]], hair);
+    strand(g, cx - 12, top, cx - 13, top + 13, 6, 3, 1, hair);
+    strand(g, cx, top, cx, top + 12, 6, 3, 0, hair);
+    strand(g, cx + 12, top, cx + 13, top + 13, 6, 3, -1, hair);
     strand(g, cx - 17, top + 4, cx - 18, top + 24, 4, 3, 1, dark);
     strand(g, cx + 17, top + 4, cx + 18, top + 24, 4, 3, -1, dark);
-    strand(g, cx - 8, top + 3, cx - 9, top + 16, 2, 1, 0, shine);
+    strand(g, cx - 8, top + 3, cx - 9, top + 13, 2, 1, 0, shine);
     strand(g, cx + 16, top + 4, cx + 17, top + 22, 1, 1, -1, rim);
   } else if (style === 'long' || style === 'ribbon-long') {
-    poly(g, [[cx - 19, top], [cx + 19, top], [cx + 19, top + 52], [cx + 13, top + 58], [cx - 13, top + 58], [cx - 19, top + 52]], hair);
-    strand(g, cx - 12, top, cx - 13, top + 20, 6, 3, 1, hair);
-    strand(g, cx, top, cx, top + 18, 6, 3, 0, hair);
-    strand(g, cx + 12, top, cx + 13, top + 20, 6, 3, -1, hair);
+    // Forehead band plus narrow side falls framing the face — never a plate
+    // across it. The band ends at top+14, above the brow row (top+16), and
+    // the falls run down the face's outer edges, past the jaw, like the
+    // portrait treatment. Skin, eyes, brows and lips stay fully visible.
+    poly(g, [[cx - 19, top], [cx + 19, top], [cx + 19, top + 14], [cx - 19, top + 14]], hair);
+    poly(g, [[cx - 19, top], [cx - 13, top], [cx - 14, top + 52], [cx - 19, top + 52]], hair);
+    poly(g, [[cx + 13, top], [cx + 19, top], [cx + 19, top + 52], [cx + 14, top + 52]], hair);
+    strand(g, cx - 12, top, cx - 13, top + 14, 6, 3, 1, hair);
+    strand(g, cx, top, cx, top + 13, 6, 3, 0, hair);
+    strand(g, cx + 12, top, cx + 13, top + 14, 6, 3, -1, hair);
     strand(g, cx - 18, top + 4, cx - 19, top + 52, 5, 3, 2, hair);
     strand(g, cx + 18, top + 4, cx + 19, top + 52, 5, 3, -2, hair);
     strand(g, cx - 14, top + 4, cx - 15, top + 46, 4, 3, 1, dark);
     strand(g, cx + 14, top + 4, cx + 15, top + 46, 4, 3, -1, dark);
-    strand(g, cx - 8, top + 3, cx - 9, top + 30, 2, 1, 0, shine);
+    strand(g, cx - 8, top + 3, cx - 9, top + 13, 2, 1, 0, shine);
     strand(g, cx + 18, top + 4, cx + 19, top + 48, 1, 1, -1, rim);
     if (style === 'ribbon-long') {
       R(g, cx - 24, top + 8, 8, 6, colors.accent);
@@ -942,13 +949,18 @@ function drawHairFighter(g, style, colors, cx, top, scale) {
     R(g, cx + 14, top + 2, 7, 5, colors.accent);
     gem(g, cx + 17, top + 4, 2, colors.accent);
   } else if (style === 'wavy') {
-    poly(g, [[cx - 20, top], [cx + 20, top], [cx + 20, top + 28], [cx - 20, top + 28]], hair);
-    strand(g, cx - 12, top, cx - 13, top + 20, 6, 3, 1, hair);
-    strand(g, cx, top, cx, top + 18, 6, 3, 0, hair);
-    strand(g, cx + 12, top, cx + 13, top + 20, 6, 3, -1, hair);
+    // Forehead band plus side falls — the old solid mass covered the forehead
+    // and the whole eye band like an upper-face veil. The band ends at top+12,
+    // above the brow row (top+16); the falls frame the face's outer edges.
+    poly(g, [[cx - 20, top], [cx + 20, top], [cx + 20, top + 12], [cx - 20, top + 12]], hair);
+    poly(g, [[cx - 20, top], [cx - 14, top], [cx - 15, top + 28], [cx - 20, top + 28]], hair);
+    poly(g, [[cx + 14, top], [cx + 20, top], [cx + 20, top + 28], [cx + 15, top + 28]], hair);
+    strand(g, cx - 12, top, cx - 13, top + 12, 6, 3, 1, hair);
+    strand(g, cx, top, cx, top + 11, 6, 3, 0, hair);
+    strand(g, cx + 12, top, cx + 13, top + 12, 6, 3, -1, hair);
     strand(g, cx - 19, top + 4, cx - 20, top + 30, 5, 3, 3, hair);
     strand(g, cx + 19, top + 4, cx + 20, top + 30, 5, 3, -3, hair);
-    strand(g, cx - 8, top + 3, cx - 9, top + 16, 2, 1, 0, shine);
+    strand(g, cx - 8, top + 3, cx - 9, top + 12, 2, 1, 0, shine);
     strand(g, cx + 19, top + 4, cx + 20, top + 28, 1, 1, -1, rim);
   } else if (style === 'helm') {
     const helmGrad = vgrad(g, cx, top - 1, top + 11, [[0, lighten(colors.dress, 0.35)], [1, shade(colors.dress, 0.6)]]);

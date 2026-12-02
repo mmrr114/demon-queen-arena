@@ -36,11 +36,10 @@ export function stageShot(name, world) {
   }
 
   if (name === 'play') {
-    // The head maid's duel, frozen at her finisher QTE: script a grown Ren who has
-    // cleared the tower and beaten Colette, open the audience, and drive Seraphine's
-    // duel until her finisher opens — the frame shows the red-bordered finisher
-    // counter modal, the tidy HUD and the fixed deck. The driver never counters a
-    // finisher QTE: it steps once when one is telegraphed, then leaves it open.
+    // The head maid's duel, frozen the moment her finisher is telegraphed: the
+    // warning strip shows, the command deck is live, and both duelists' faces
+    // stay fully visible — the counter-QTE modal would cover them. The driver
+    // never counters a finisher QTE: it steps until the telegraph opens, then stops.
     scriptMeta(world);
     world.state.meta.towerCleared = true;
     world.state.meta.coletteBeaten = true;
@@ -59,11 +58,7 @@ export function stageShot(name, world) {
         continue;
       }
       if (battle.phase === 'choose') {
-        if (battle.finisherArmed) {
-          // Step once so the telegraphed finisher fires, then leave the QTE open.
-          world.step(STEP);
-          continue;
-        }
+        if (battle.finisherArmed) break;
         if (battle.playerHp < 35 && world.state.itemsUsedRun < world.state.arenaPerRun && !battle.itemsUsedDuel.includes('drink')) {
           world.chooseCommand('items');
           world.useItem('drink');
