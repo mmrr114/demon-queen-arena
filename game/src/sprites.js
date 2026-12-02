@@ -1,4 +1,5 @@
 // All art is code-drawn: bold outlines, hard-edged cel shading, no files.
+import { FONT_BODY, FONT_SERIF } from './config.js';
 // Each champion (and the player) gets a cached offscreen canvas for their large portrait
 // (four expression states, plus the Demon Queen's true form) and their full-body battle
 // sprite (standing and kneeling poses). The renderer scales them with smoothing off, so
@@ -26,6 +27,8 @@ const ART = {
   suzune: { hair: 'long', prop: 'fans', extra: 'fox-ears', race: 'fox', motif: 'star' },
   valeria: { hair: 'helm', prop: 'greatsword', extra: 'plume', race: 'dragonborn', motif: 'thorn' },
   mistress: { hair: 'long', prop: 'sceptre', extra: 'crown-horns', race: 'demon', motif: 'rose' },
+  colette: { hair: 'wavy', prop: 'ledger', extra: 'coins', race: 'human', motif: 'star' },
+  maid: { hair: 'long', prop: 'tray', extra: 'maid', race: 'dark-elf', motif: 'star' },
   ren: { hair: 'ribbon-long', prop: 'sword', extra: 'ribbon-bow', race: 'human-boy', motif: 'bow' },
 };
 
@@ -552,7 +555,7 @@ function drawCostumePortrait(g, champ, colors, expr, queen) {
         }
       }
     }
-  } else {
+  } else if (champ.id !== 'maid') {
     // Epaulettes with gold fringe.
     R(g, 22, 148, 26, 10, colors.accent);
     R(g, 112, 148, 26, 10, colors.accent);
@@ -575,6 +578,24 @@ function drawCostumePortrait(g, champ, colors, expr, queen) {
   for (let i = 0; i < 3; i += 1) {
     R(g, 52, 172 + i * 8, 56, 3, shade(dress, 0.85));
     R(g, 52, 175 + i * 8, 56, 1, deep);
+  }
+  if (champ.id === 'maid') {
+    // The head maid's formal uniform: a white apron over the black dress, a lace
+    // collar, and her pocket watch on a gold chain across the chest.
+    R(g, 56, 158, 48, 42, '#f4ead8');
+    R(g, 56, 158, 48, 2, '#ffffff');
+    R(g, 56, 198, 48, 2, shade('#f4ead8', 0.7));
+    for (let i = 0; i < 6; i += 1) {
+      g.fillStyle = '#ffffff';
+      g.beginPath(); g.arc(60 + i * 8, 160, 2, 0, Math.PI); g.fill();
+    }
+    R(g, 58, 168, 44, 1, shade('#f4ead8', 0.8));
+    R(g, 58, 182, 44, 1, shade('#f4ead8', 0.8));
+    strokePath(g, [[64, 162], [72, 176], [80, 180], [88, 176], [94, 186]], colors.accent, 1);
+    g.fillStyle = colors.accent;
+    g.beginPath(); g.arc(94, 190, 5, 0, Math.PI * 2); g.fill();
+    R(g, 93, 189, 2, 2, '#ffffff');
+    R(g, 94, 184, 1, 3, colors.accent);
   }
   // High collar: three-layer gold trim — dark edge, gold, bright highlight core.
   R(g, 58, 140, 44, 16, colors.trim);
@@ -686,6 +707,37 @@ function drawExtraPortrait(g, champ, colors, cx, top) {
       R(g, px, top - 6, 6, 3, colors.accent);
       gem(g, px + 3, top - 7, 2, '#e5534b');
     }
+  } else if (extra === 'coins') {
+    // Colette's signature: a circlet of gold coins across the hairline, with a
+    // single coin hairpin and a gem-set clasp at the temple.
+    for (let i = 0; i < 5; i += 1) {
+      const coinX = cx - 20 + i * 10;
+      g.fillStyle = colors.accent;
+      g.beginPath(); g.arc(coinX, top + 6, 4, 0, Math.PI * 2); g.fill();
+      R(g, coinX - 1, top + 3, 2, 2, '#ffffff');
+      R(g, coinX - 1, top + 8, 2, 2, shade(colors.accent, 0.55));
+    }
+    R(g, cx + 24, top - 2, 3, 14, colors.accent);
+    g.fillStyle = colors.accent;
+    g.beginPath(); g.arc(cx + 25, top - 4, 5, 0, Math.PI * 2); g.fill();
+    gem(g, cx + 25, top - 4, 2, '#e5534b');
+  } else if (extra === 'maid') {
+    // Seraphine's signature: a white lace maid headdress across the hairline, with
+    // two silver hair sticks — her hidden darts — crossed above it, gem-tipped.
+    R(g, cx - 26, top + 2, 52, 6, '#f4ead8');
+    R(g, cx - 26, top + 2, 52, 1, '#ffffff');
+    R(g, cx - 26, top + 7, 52, 1, shade('#f4ead8', 0.7));
+    for (let i = 0; i < 6; i += 1) {
+      g.fillStyle = '#ffffff';
+      g.beginPath(); g.arc(cx - 22 + i * 9, top + 9, 2, 0, Math.PI); g.fill();
+    }
+    // Two hair sticks, crossed: silver rods with gem tips.
+    strokePath(g, [[cx - 30, top - 12], [cx + 26, top + 2]], '#d8d8e0', 2);
+    strokePath(g, [[cx + 30, top - 12], [cx - 26, top + 2]], '#c8c8d8', 2);
+    gem(g, cx - 30, top - 12, 3, colors.accent);
+    gem(g, cx + 30, top - 12, 3, colors.accent);
+    R(g, cx - 30, top - 12, 2, 2, '#ffffff');
+    R(g, cx + 30, top - 12, 2, 2, '#ffffff');
   }
 }
 
@@ -739,6 +791,8 @@ function buildPortrait(champ, expr, queen) {
   else if (art.prop === 'sceptre') drawProp(g, 'sceptre', colors, 140, 192, 64, 1);
   else if (art.prop === 'fans') drawProp(g, 'fans', colors, 138, 192, 40, 1);
   else if (art.prop === 'daggers') drawProp(g, 'daggers', colors, 140, 192, 44, 1);
+  else if (art.prop === 'ledger') drawProp(g, 'ledger', colors, 140, 192, 40, 1);
+  else if (art.prop === 'tray') drawProp(g, 'tray', colors, 140, 192, 40, 1);
   return c;
 }
 
@@ -810,6 +864,37 @@ function drawProp(g, prop, colors, x, y, len, scale) {
     R(g, x, y - len, 1, len, lighten(colors.prop, 0.4));
     gem(g, x + 1, y - len - 5, 6, colors.accent);
     R(g, x - 6, y - len - 10, 13, 2, colors.accent);
+  } else if (prop === 'ledger') {
+    // Colette's golden ledger: a bound book with a gold spine, page edges and a gem clasp.
+    R(g, x - 8 * scale, y - len, 16 * scale, len * 0.7, outline);
+    R(g, x - 7 * scale, y - len + 1, 14 * scale, len * 0.7 - 2, colors.trim);
+    R(g, x - 7 * scale, y - len + 1, 3 * scale, len * 0.7 - 2, colors.accent);
+    R(g, x - 7 * scale, y - len + 1, 3 * scale, 2, lighten(colors.accent, 0.5));
+    R(g, x + 4 * scale, y - len + 1, 3 * scale, len * 0.7 - 2, '#f4ead8');
+    R(g, x + 4 * scale, y - len + 4, 3 * scale, 1, shade('#f4ead8', 0.7));
+    R(g, x + 4 * scale, y - len + 8, 3 * scale, 1, shade('#f4ead8', 0.7));
+    gem(g, x, y - len + Math.round(len * 0.35), 3 * scale, colors.accent);
+  } else if (prop === 'tray') {
+    // Seraphine's silver tray: a polished ellipse with a raised rim, a bright
+    // highlight band and a sparkle — thrown like a discus, served like a lady.
+    const w = 22 * scale;
+    const h = 7 * scale;
+    g.fillStyle = outline;
+    g.beginPath(); g.ellipse(x, y - len * 0.5, w + 2, h + 2, 0, 0, Math.PI * 2); g.fill();
+    const metal = g.createLinearGradient(x - w, 0, x + w, 0);
+    metal.addColorStop(0, '#8a94a3');
+    metal.addColorStop(0.35, '#f4f7fa');
+    metal.addColorStop(0.65, '#c9d2dc');
+    metal.addColorStop(1, '#8a94a3');
+    g.fillStyle = metal;
+    g.beginPath(); g.ellipse(x, y - len * 0.5, w, h, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#ffffff';
+    g.beginPath(); g.ellipse(x - w * 0.3, y - len * 0.5 - 1, w * 0.45, h * 0.4, 0, 0, Math.PI * 2); g.fill();
+    sparkle(g, x + w * 0.5, y - len * 0.5 - 2, 3 * scale);
+    // A small teacup riding the tray.
+    R(g, x - 4 * scale, y - len * 0.5 - 8 * scale, 8 * scale, 6 * scale, '#f4ead8');
+    R(g, x - 4 * scale, y - len * 0.5 - 8 * scale, 8 * scale, 1, '#ffffff');
+    R(g, x + 4 * scale, y - len * 0.5 - 7 * scale, 3 * scale, 4 * scale, '#f4ead8');
   }
 }
 
@@ -1128,16 +1213,17 @@ export function getPoster(champ) {
   R(g, 0, 0, 220, 300, '#160a1c');
   g.drawImage(getPortrait(champ), 30, 10, 160, 200);
   R(g, 30, 210, 160, 5, champ.colors.accent);
-  g.fillStyle = '#f4ead8';
-  g.font = 'bold 17px "Trebuchet MS", sans-serif';
+  // The name in her signature colour, serif — the declaration style.
+  g.fillStyle = champ.signature || '#f4ead8';
+  g.font = `bold 17px ${FONT_SERIF}`;
   g.textAlign = 'center';
   g.fillText(champ.name, 110, 230);
   g.fillStyle = '#b39db8';
-  g.font = '13px "Trebuchet MS", sans-serif';
+  g.font = `13px ${FONT_BODY}`;
   g.fillText(`${champ.race} · ${champ.weapon} — ${champ.trait}`, 110, 250);
   // Lore, wrapped to at most three short lines inside the poster.
   g.fillStyle = '#f4ead8';
-  g.font = '11px "Trebuchet MS", sans-serif';
+  g.font = `11px ${FONT_BODY}`;
   const words = champ.lore.split(' ');
   let line = '';
   let y = 264;

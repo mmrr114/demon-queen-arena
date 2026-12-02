@@ -1,69 +1,24 @@
 // The screenshot scenes behind ?shot=start|play|end. Each one plays the real rules forward
 // from a fresh world, steered by a simple autopilot, so the frame is what a short game really
-// looks like and the same seed always gives the same frame.
+// looks like and the same seed always gives the same frame. The staged meta (Valor, growth,
+// affinity) is scripted so the screenshots are deterministic.
 import { CHAMPIONS, STEP } from './config.js';
-import { SCREEN_OVER, SCREEN_PLAY, SCREEN_TITLE, SCREEN_WIN } from './render.js';
+import { SCREEN_ENDING, SCREEN_PLAY, SCREEN_TITLE } from './render.js';
 
-/** Step the world until the battle reaches one of the given phases, or finishes. */
-function untilPhase(world, phases, maxSteps) {
-  for (let index = 0; index < maxSteps; index += 1) {
-    const battle = world.state.battle;
-    if (!battle) return;
-    if (phases.includes(battle.phase)) return;
-    if (battle.phase === 'qte' && !phases.includes('qte')) {
-      // An enemy Special or trick opened the Counter QTE: counter it perfectly and carry on.
-      world.lockQte(0);
-      continue;
-    }
-    world.step(STEP);
-  }
-}
-
-/** Step the world until a battle is waiting for a command or has finished. */
-function untilSettled(world, maxSteps) {
-  untilPhase(world, ['choose', 'aftermath'], maxSteps);
-}
-
-/** Play one full turn: pick a command, lock the timing bar at `distance` from the sweet spot. */
-function playTurn(world, command, distance) {
-  const battle = world.state.battle;
-  if (!battle || battle.phase !== 'choose') return;
-  world.chooseCommand(command);
-  if (world.state.battle.phase === 'timing') world.lockTiming(distance);
-  untilSettled(world, 600);
-}
-
-/** Play one duel to its result with perfect timing. Returns true when Ren wins. */
-function playDuelToWin(world) {
-  let guard = 0;
-  while (guard < 300) {
-    guard += 1;
-    const battle = world.state.battle;
-    if (!battle) return false;
-    if (battle.result === 'win') return true;
-    if (battle.result === 'lose') return false;
-    if (battle.phase === 'choose') {
-      if (battle.playerHp < 35 && world.state.itemsUsedRun < 3 && !battle.itemsUsedDuel.includes('drink')) {
-        world.chooseCommand('items');
-        world.useItem('drink');
-        continue;
-      }
-      if (battle.playerHp < 30 && world.state.pouchUsed < 3 && battle.weakened === 0) {
-        world.chooseCommand('items');
-        world.useItem('pellet');
-        continue;
-      }
-      if (battle.playerSp >= 35) playTurn(world, 'special', 0);
-      else playTurn(world, 'strike', 0);
-    } else if (battle.phase === 'timing') {
-      world.lockTiming(0);
-    } else if (battle.phase === 'qte') {
-      world.lockQte(0);
-    } else {
-      world.step(STEP);
-    }
-  }
-  return false;
+/** The scripted meta state the screenshots stage from: a Ren two runs in. */
+function scriptMeta(world) {
+  const meta = world.state.meta;
+  meta.valor = 340;
+  meta.highestFloor = 3;
+  meta.runs = 2;
+  meta.upgrades = { power: 2, guard: 2, vitality: 3, spirit: 1, technique: 1 };
+  meta.skills = ['spSurge'];
+  meta.affinity = { mira: 30, selene: 15 };
+  meta.intel = [];
+  meta.unlockedPouch = ['moonpetal'];
+  meta.equipment = ['charmVitality'];
+  meta.shopOwned = { pouchPlus: 1 };
+  meta.shopSpent = 220;
 }
 
 /**
@@ -73,50 +28,56 @@ function playDuelToWin(world) {
 export function stageShot(name, world) {
   world.reset();
   if (name !== 'play' && name !== 'end') {
-    // Start: the polished title, with every champion's portrait unveiled.
+    // Start: the tower title, with every champion's portrait unveiled and a scripted
+    // meta (Valor, highest floor, affinity) so the title's meta line shows.
     world.state.gallery = CHAMPIONS.map(() => true);
+    scriptMeta(world);
     return { screen: SCREEN_TITLE, best: 0 };
   }
 
   if (name === 'play') {
-    // Win the first rung with perfect-timed strikes, then open the second duel and drive it
-    // turn by turn until a Counter QTE opens (Selene's hidden-weapon trick, or her Special):
-    // the frame shows the cut-in banner, the gold-zone QTE bar, and a live decree / stagger
-    // / crowd HUD.
-    world.startBattle(0);
-    let turns = 0;
-    while (!world.state.battle.result && turns < 40) {
-      playTurn(world, 'strike', 0);
-      turns += 1;
-    }
-    world.advanceRung();
-    world.startBattle(1);
+    // The head maid's duel, frozen at her finisher QTE: script a grown Ren who has
+    // cleared the tower and beaten Colette, open the audience, and drive Seraphine's
+    // duel until her finisher opens — the frame shows the red-bordered finisher
+    // counter modal, the tidy HUD and the fixed deck. The driver never counters a
+    // finisher QTE: it steps once when one is telegraphed, then leaves it open.
+    scriptMeta(world);
+    world.state.meta.towerCleared = true;
+    world.state.meta.coletteBeaten = true;
+    world.state.meta.skills = ['spSurge', 'queensBane', 'roseStep'];
+    world.startHeadMaidDuel();
+    const maidBattle = world.state.battle;
+    maidBattle.enemyHp = Math.floor(maidBattle.champ.hp * 0.24);
     let guard = 0;
-    while (guard < 40) {
+    while (guard < 200) {
       guard += 1;
       const battle = world.state.battle;
       if (!battle || battle.result) break;
-      if (battle.phase === 'choose') {
-        world.chooseCommand('strike');
-        if (world.state.battle.phase === 'timing') world.lockTiming(0);
-      } else if (battle.phase === 'timing') {
-        world.lockTiming(0);
-      } else if (battle.phase === 'qte') {
-        // Prefer the hidden-weapon trick QTE (it comes with full stagger/crowd HUD);
-        // counter an early Special QTE and keep driving.
-        if (battle.qte && battle.qte.kind === 'trick') break;
-        if (guard >= 10) break;
+      if (battle.phase === 'qte') {
+        if (battle.qte && battle.qte.kind === 'finisher') break;
         world.lockQte(0);
-      } else {
-        untilPhase(world, ['qte', 'choose', 'aftermath'], 600);
         continue;
       }
-      untilPhase(world, ['qte', 'choose', 'aftermath'], 600);
-      const settled = world.state.battle;
-      if (settled && settled.phase === 'qte') {
-        if (settled.qte && settled.qte.kind === 'trick') break;
-        if (guard >= 10) break;
+      if (battle.phase === 'choose') {
+        if (battle.finisherArmed) {
+          // Step once so the telegraphed finisher fires, then leave the QTE open.
+          world.step(STEP);
+          continue;
+        }
+        if (battle.playerHp < 35 && world.state.itemsUsedRun < world.state.arenaPerRun && !battle.itemsUsedDuel.includes('drink')) {
+          world.chooseCommand('items');
+          world.useItem('drink');
+          continue;
+        }
+        world.chooseCommand(battle.playerSp >= 35 ? 'special' : 'strike');
+        if (world.state.battle.phase === 'timing') world.lockTiming(0);
+        continue;
       }
+      if (battle.phase === 'timing') {
+        world.lockTiming(0);
+        continue;
+      }
+      world.step(STEP);
     }
     // Freeze the QTE marker just inside the gold zone.
     const qteBattle = world.state.battle;
@@ -130,23 +91,15 @@ export function stageShot(name, world) {
     return { screen: SCREEN_PLAY, best: world.state.score };
   }
 
-  // End: climb the whole ladder with the autopilot. The frame is the final victory tableau
-  // with the revealed Demon Queen — or, if the run falls short, the game-over screen.
-  world.startBattle(0);
-  let attempts = 0;
-  while (world.state.rung < CHAMPIONS.length && attempts < 40) {
-    attempts += 1;
-    if (playDuelToWin(world)) {
-      world.advanceRung();
-      if (world.state.rung < CHAMPIONS.length) world.startBattle(world.state.rung);
-    } else {
-      world.spendCredit();
-      if (world.state.credits <= 0) break;
-      world.startBattle(world.state.rung);
-    }
-  }
-  if (world.state.rung >= CHAMPIONS.length) {
-    return { screen: SCREEN_WIN, best: world.state.score };
-  }
-  return { screen: SCREEN_OVER, best: world.state.score };
+  // End: the hidden ending — the Fated One. Script the meta that earns it (tower
+  // cleared, head maid beaten, intel on the Queen) and evaluate it for real.
+  scriptMeta(world);
+  world.state.meta.towerCleared = true;
+  world.state.meta.coletteBeaten = true;
+  world.state.meta.maidBeaten = true;
+  world.state.meta.revelationSeen = true;
+  world.state.meta.intel = ['mistress'];
+  const ending = world.evaluateEnding();
+  world.recordEnding(ending.id);
+  return { screen: SCREEN_ENDING, best: world.state.score, ending: world.endingText(ending) };
 }
